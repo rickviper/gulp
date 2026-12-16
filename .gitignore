@@ -1,0 +1,26 @@
+# Runtime data (created by the app, never tracked)
+%APPDATA%/WaterReminder/
+WaterReminder/
+*.log
+config.json
+
+# Build output (PyInstaller)
+dist/
+build/
+*.spec
+*.exe
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+
+# OS
+Thumbs.db
+.DS_Store
+*.lnk
