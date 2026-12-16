@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Water Reminder for Windows 11.
+"""Gulp for Windows 11.
 
 An hourly hydration reminder that runs in the notification area and shows a
 real, always-on-top overlay window (not a toast), so Windows Focus Assist /
@@ -31,18 +31,18 @@ from datetime import date, datetime
 from pathlib import Path
 from tkinter import ttk
 
-APP_NAME = "Water Reminder"
-APP_ID = "WaterReminder"
-MUTEX_NAME = "Local\\WaterReminder.SingleInstance"
-SHOW_NOW_MSG = "WaterReminder.ShowNow.7f3c"
+APP_NAME = "Gulp"
+APP_ID = "Gulp"
+MUTEX_NAME = "Local\\Gulp.SingleInstance"
+SHOW_NOW_MSG = "Gulp.ShowNow.7f3c"
 
 APP_DIR = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / APP_ID
 CONFIG_PATH = APP_DIR / "config.json"
-LOG_PATH = APP_DIR / "water-reminder.log"
+LOG_PATH = APP_DIR / "gulp.log"
 STARTUP_DIR = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / (
     "Microsoft/Windows/Start Menu/Programs/Startup"
 )
-SHORTCUT_PATH = STARTUP_DIR / "Water Reminder.lnk"
+SHORTCUT_PATH = STARTUP_DIR / "Gulp.lnk"
 
 
 def resource_dir() -> Path:
@@ -552,7 +552,7 @@ class TrayIcon:
         self.hwnd = 0
         self._icon = None
         self._wndproc = WNDPROC(self._wnd_proc)
-        self._class_name = f"WaterReminderTray{os.getpid()}"
+        self._class_name = f"GulpTray{os.getpid()}"
         self._started = threading.Event()
         self._stop = threading.Event()
         self._nid = None
@@ -829,7 +829,7 @@ def draw_droplet(canvas: tk.Canvas, cx: float, top: float, size: float, fill: st
 
 
 class ReminderOverlay:
-    def __init__(self, app: "WaterReminderApp"):
+    def __init__(self, app: "GulpApp"):
         self.app = app
         self.dim: tk.Toplevel | None = None
         self.card: tk.Toplevel | None = None
@@ -1108,7 +1108,7 @@ class ReminderOverlay:
 # Application
 # --------------------------------------------------------------------------- #
 
-class WaterReminderApp:
+class GulpApp:
     def __init__(self, args: argparse.Namespace):
         self.args = args
         self.cfg = Config.load()
@@ -1282,9 +1282,9 @@ class WaterReminderApp:
         try:
             set_startup(not startup_enabled())
             message = (
-                "Water Reminder will now start with Windows."
+                "Gulp will now start with Windows."
                 if startup_enabled()
-                else "Water Reminder will no longer start with Windows."
+                else "Gulp will no longer start with Windows."
             )
             if self.tray:
                 self.tray.balloon(APP_NAME, message)
@@ -1438,13 +1438,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        app = WaterReminderApp(args)
+        app = GulpApp(args)
     except Exception:
         log("startup failed:\n" + traceback.format_exc())
         try:
             ctypes.windll.user32.MessageBoxW(
                 None,
-                "Water Reminder could not start.\n\n" + traceback.format_exc(limit=3),
+                "Gulp could not start.\n\n" + traceback.format_exc(limit=3),
                 APP_NAME,
                 0x10,
             )
