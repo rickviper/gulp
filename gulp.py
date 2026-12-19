@@ -773,18 +773,13 @@ CARD_W, CARD_H = 780, 520
 KEY_COLOR = "#010203"  # punched out by -transparentcolor
 DIM_COLOR = "#000000"
 
-CARD_TOP = "#07202F"
-CARD_BOTTOM = "#0C4A72"
-EYEBROW = "#7FD4F7"
-TITLE = "#F2FAFF"
-SUBTITLE = "#A6CBE2"
-BUTTON = "#16C79A"
-BUTTON_HOVER = "#3CE3B8"
-BUTTON_TEXT = "#03231C"
-SNOOZE = "#8FB8D2"
-SNOOZE_HOVER = "#EAF7FF"
-HINT = "#5F8AA6"
-DROPLET = "#57C8F5"
+INK = "#161D30"
+AQUA = "#00EBD4"
+TEAL = "#08C4B8"
+MINT = "#DDFBF5"
+LILAC = "#E2E6FF"
+GOLD = "#FFB400"
+WHITE = "#FFFFFF"
 
 
 def rounded_rect(canvas: tk.Canvas, x1, y1, x2, y2, r, **kwargs):
@@ -803,29 +798,37 @@ def rounded_rect(canvas: tk.Canvas, x1, y1, x2, y2, r, **kwargs):
     return canvas.create_polygon(pts, **kwargs)
 
 
-def draw_droplet(canvas: tk.Canvas, cx: float, top: float, size: float, fill: str):
-    """Tear-drop built from a circle + tangent cone, in canvas coordinates."""
-    r = 0.285 * size
-    cy = top + 0.615 * size
-    apex = (cx, top + 0.085 * size)
-    tangent_y = top + 0.462 * size
-    half = 0.240 * size
-    # tangent points sit at +/-122.6 degrees measured from the bottom of the circle
-    sweep = math.degrees(math.acos((tangent_y - cy) / r))
-    pts = [apex[0], apex[1], cx + half, tangent_y]
-    for i in range(25):
-        angle = math.radians(-sweep + 2 * sweep * i / 24)
-        pts.extend((cx + r * math.sin(angle), cy + r * math.cos(angle)))
-    pts.extend((cx - half, tangent_y))
-    canvas.create_polygon(pts, fill=fill, outline=fill, width=1, smooth=False)
-    canvas.create_oval(
-        cx - 0.060 * size,
-        cy - 0.055 * size,
-        cx - 0.012 * size,
-        cy + 0.075 * size,
-        fill="#BDF0FF",
-        outline="",
-    )
+def draw_glass(canvas: tk.Canvas, stroke: int):
+    """Illustration in the card's unscaled coordinates."""
+    border = dict(outline=INK, width=stroke)
+    canvas.create_oval(504, 92, 720, 308, fill=GOLD, **border)
+
+    # The water follows the taper of the glass, with a wave across the top.
+    glass = (536, 149, 689, 149, 666, 311, 559, 311)
+    canvas.create_polygon(*(v + 8 for v in glass), fill=INK, **border)
+    canvas.create_polygon(*glass, fill=WHITE)
+    wave = [(x, 189 + 6 * math.sin((x - 605) / 20)) for x in range(542, 684, 3)]
+    canvas.create_polygon(*wave, (666, 311), (559, 311), fill=AQUA)
+    canvas.create_line(*wave, fill=INK, width=stroke)
+    canvas.create_polygon(*glass, fill="", **border)
+    rounded_rect(canvas, 530, 137, 695, 152, 6, fill=WHITE, **border)
+    canvas.create_line(556, 176, 567, 253, fill=WHITE, width=stroke * 2, capstyle="round")
+    canvas.create_line(569, 268, 570, 275, fill=WHITE, width=stroke * 2, capstyle="round")
+    for x in (591, 634):
+        canvas.create_oval(x - 5, 222, x + 5, 241, fill=INK, outline="")
+    canvas.create_arc(598, 233, 627, 261, start=200, extent=140, style="arc", **border)
+
+    # Splash above the rim and two four-point glints.
+    for x, y, dx in ((579, 96, 11), (613, 80, 0), (647, 96, -11)):
+        canvas.create_line(x, y, x + dx, 118, width=stroke * 3, fill=INK, capstyle="round")
+        canvas.create_line(x, y, x + dx, 118, width=stroke * 1.5, fill=AQUA, capstyle="round")
+    for x, y, r in ((514, 243, 22), (712, 128, 17)):
+        d = r * 0.28
+        canvas.create_polygon(
+            x, y - r, x + d, y - d, x + r, y, x + d, y + d,
+            x, y + r, x - d, y + d, x - r, y, x - d, y - d,
+            fill=WHITE, **border,
+        )
 
 
 class ReminderOverlay:
@@ -874,7 +877,7 @@ class ReminderOverlay:
         try:
             self.card.attributes("-transparentcolor", KEY_COLOR)
         except Exception:
-            self.card.configure(bg=CARD_TOP)
+            self.card.configure(bg=INK)
         self.card.geometry(f"{w}x{h}+{cx - w // 2}+{cy - h // 2}")
         self.card.update_idletasks()
         self.hwnd = native_hwnd(self.card)
@@ -940,87 +943,82 @@ class ReminderOverlay:
         canvas.pack(fill="both", expand=True)
         self._hit: dict[str, tuple[float, float, float, float]] = {}
 
-        # vertical gradient background, clipped into a rounded silhouette
-        radius = int(28 * scale)
-        steps = max(2, int(h))
-        for i in range(steps):
-            t = i / (steps - 1)
-            y0 = h * i / steps
-            y1 = h * (i + 1) / steps
-            ymid = (y0 + y1) / 2
-            inset = 0.0
-            if ymid < radius:
-                inset = radius - math.sqrt(max(0.0, radius * radius - (radius - ymid) ** 2))
-            elif ymid > h - radius:
-                inset = radius - math.sqrt(max(0.0, radius * radius - (ymid - (h - radius)) ** 2))
-            canvas.create_rectangle(
-                inset, y0, w - inset, y1 + 0.6,
-                fill=self._mix(CARD_TOP, CARD_BOTTOM, t), outline="",
-            )
-        rounded_rect(canvas, 1, 1, w - 1, h - 1, radius, fill="", outline="#1E5B7F",
-                     width=max(1, int(scale)))
+        # Scale the geometry together at the end. Tk keeps font and stroke sizes in pixels.
+        stroke = round(4 * scale)
+        fine = round(3 * scale)
+        border = dict(outline=INK, width=stroke)
+        display = "Arial Black" if "Arial Black" in tkfont.families(canvas) else family
 
-        s = scale
-        draw_droplet(canvas, w / 2, 30 * s, 58 * s, DROPLET)
-        canvas.create_text(w / 2, 104 * s, text="TIME TO HYDRATE", fill=EYEBROW,
-                           font=(family, -int(14 * s), "bold"))
-        canvas.create_text(w / 2, 178 * s, text="Drink water", fill=TITLE,
-                           font=(family, -int(52 * s), "bold"))
+        def text(x, y, value, size, face=family, anchor="center", tags=()):
+            return canvas.create_text(
+                x, y, text=value, fill=INK, anchor=anchor, tags=tags,
+                font=(face, -round(size * scale), "bold"),
+            )
+
+        # Window frame, title bar and clock.
+        rounded_rect(canvas, 11, 11, 778, 518, 18, fill=INK)
+        rounded_rect(canvas, 3, 3, 769, 509, 18, fill=MINT)
+        rounded_rect(canvas, 3, 3, 769, 100, 18, fill=AQUA)
+        for x, color in zip((35, 60, 85), (GOLD, WHITE, TEAL)):
+            canvas.create_oval(x - 7, 23, x + 7, 37, fill=color, outline=INK, width=fine)
+        text(110, 30, "TIME TO HYDRATE", 17, display, "w")
+        canvas.create_oval(620, 19, 642, 41, outline=INK, width=fine)
+        canvas.create_line(631, 23, 631, 30, 636, 33, fill=INK, width=fine)
+        text(653, 29, fmt_clock(time.time()), 18, anchor="w")
+
+        # Split the reminder and illustration across two blocks of colour.
+        canvas.create_rectangle(3, 57, 453, 360, fill=TEAL, **border)
+        canvas.create_rectangle(453, 57, 769, 360, fill=LILAC, outline="")
+        for x in range(485, 769, 32):
+            canvas.create_line(x, 57, x, 360, fill="#B9C4EF", width=scale)
+        for y in range(88, 360, 32):
+            canvas.create_line(453, y, 769, y, fill="#B9C4EF", width=scale)
+        canvas.create_rectangle(453, 57, 769, 360, outline=INK, width=stroke)
+        draw_glass(canvas, stroke)
+        rounded_rect(canvas, 3, 3, 769, 509, 18, fill="", **border)
+
+        text(33, 137, "DRINK", 94, display, "w")
+        text(40, 222, "WATER", 94, display, "w")
         glasses = self.app.cfg.glasses_today()
         glass_word = "glass" if glasses == 1 else "glasses"
-        canvas.create_text(
-            w / 2,
-            222 * s,
-            text=f"It's {fmt_clock(time.time())}  ·  {glasses} {glass_word} today",
-            fill=SUBTITLE,
-            font=(family, -int(17 * s)),
-        )
+        canvas.create_polygon(41, 296, 63, 296, 60, 320, 44, 320, fill=WHITE, outline=INK, width=fine)
+        canvas.create_line(43, 305, 61, 305, fill=INK, width=fine)
+        text(77, 307, f"{glasses} {glass_word} today", 21, anchor="w")
+        for x in range(336, 402, 16):
+            canvas.create_line(x, 320, x + 16, 296, fill=INK, width=stroke)
 
-        # primary button
-        bw, bh = int(380 * s), int(72 * s)
-        bx1, by1 = w / 2 - bw / 2, 258 * s
-        bx2, by2 = w / 2 + bw / 2, 258 * s + bh
-        btn = rounded_rect(canvas, bx1, by1, bx2, by2, bh / 2, fill=BUTTON, outline="")
-        label = canvas.create_text(
-            w / 2, (by1 + by2) / 2, text="I HAVE DRUNK", fill=BUTTON_TEXT,
-            font=(family, -int(21 * s), "bold"),
-        )
-        canvas.itemconfigure(btn, tags=("drink",))
-        canvas.itemconfigure(label, tags=("drink",))
-        canvas.tag_bind("drink", "<Enter>", lambda e: self._set_hover("drink", True))
-        canvas.tag_bind("drink", "<Leave>", lambda e: self._set_hover("drink", False))
-        self._hover_items["drink"] = (canvas, btn, BUTTON, BUTTON_HOVER)
-        self._hit["drink"] = (bx1, by1, bx2, by2)
+        snooze = self.app.cfg.allow_snooze
 
-        # snooze
-        if self.app.cfg.allow_snooze:
-            snooze_text = canvas.create_text(
-                w / 2, 366 * s, text=f"Snooze {int(self.app.cfg.snooze_minutes)} minutes",
-                fill=SNOOZE, font=(family, -int(15 * s), "underline"),
-            )
-            canvas.tag_bind("snooze", "<Enter>", lambda e: self._set_hover("snooze", True))
-            canvas.tag_bind("snooze", "<Leave>", lambda e: self._set_hover("snooze", False))
-            self._hover_items["snooze"] = (canvas, snooze_text, SNOOZE, SNOOZE_HOVER)
-            canvas.itemconfigure(snooze_text, tags=("snooze",))
-            bb = canvas.bbox(snooze_text)
-            if bb:
-                self._hit["snooze"] = (bb[0] - 14, bb[1] - 8, bb[2] + 14, bb[3] + 8)
+        def button(name, left, right, label, key, color, hover):
+            tags = (name,)
+            rounded_rect(canvas, left + 5, 390, right + 5, 459, 9, fill=INK)
+            btn = rounded_rect(canvas, left, 385, right, 454, 9, fill=color, tags=tags, **border)
+            primary = name == "drink"
+            key_width = 65 if primary else 32
+            key_x = right - 21 - key_width
+            label_x = (left + (key_x if snooze else right)) / 2
+            text(label_x, 418, label, 23 if primary else 18,
+                 display if primary else family, tags=tags)
+            rounded_rect(canvas, key_x, 404, right - 21, 435, 5,
+                         fill=WHITE, outline=INK, width=fine, tags=tags)
+            text(key_x + key_width / 2, 419, key, 15, tags=tags)
+            self._hover_items[name] = (canvas, btn, color, hover)
+            self._hit[name] = (left * scale, 385 * scale, right * scale, 454 * scale)
+            canvas.tag_bind(name, "<Enter>", lambda e: self._set_hover(name, True))
+            canvas.tag_bind(name, "<Leave>", lambda e: self._set_hover(name, False))
 
-        canvas.create_text(
-            w / 2, 432 * s,
-            text="This reminder stays on top until you confirm.",
-            fill=HINT, font=(family, -int(13 * s)),
-        )
-        canvas.create_text(
-            w / 2, 456 * s,
-            text="Enter  =  drank        S  =  snooze",
-            fill=HINT, font=(family, -int(12 * s)),
-        )
+        button("drink", 35, 423 if snooze else 732, "I HAVE DRUNK", "Enter", GOLD, "#FFD34D")
+        if snooze:
+            minutes = int(self.app.cfg.snooze_minutes)
+            unit = "minute" if minutes == 1 else "minutes"
+            button("snooze", 446, 732, f"Snooze {minutes} {unit}", "S", LILAC, WHITE)
+        text(386, 483, "This reminder stays on top until you confirm.", 15)
 
+        canvas.scale("all", 0, 0, scale, scale)
         canvas.bind("<Button-1>", self._on_canvas_click)
 
     def _on_canvas_click(self, event) -> None:
-        """Rectangular hit test, so the pill is easy to hit even near its edges."""
+        """Include the rounded corners in each button's hit area."""
         for name, (x1, y1, x2, y2) in getattr(self, "_hit", {}).items():
             if x1 <= event.x <= x2 and y1 <= event.y <= y2:
                 if name == "drink":
@@ -1028,12 +1026,6 @@ class ReminderOverlay:
                 else:
                     self._snooze()
                 return
-
-    @staticmethod
-    def _mix(c1: str, c2: str, t: float) -> str:
-        a = tuple(int(c1[i: i + 2], 16) for i in (1, 3, 5))
-        b = tuple(int(c2[i: i + 2], 16) for i in (1, 3, 5))
-        return "#%02X%02X%02X" % tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
     def _set_hover(self, name: str, active: bool) -> None:
         entry = self._hover_items.get(name)
