@@ -15,6 +15,7 @@ import argparse
 import base64
 import ctypes
 import ctypes.wintypes as wt
+import io
 import json
 import math
 import os
@@ -26,8 +27,11 @@ import time
 import traceback
 import tkinter as tk
 import tkinter.font as tkfont
+import wave
 import winsound
+from array import array
 from datetime import date, datetime
+from functools import cache
 from pathlib import Path
 from tkinter import ttk
 
@@ -361,10 +365,35 @@ class Config:
 # Sound
 # --------------------------------------------------------------------------- #
 
+@cache
+def _water_chime() -> bytes:
+    """Render a short C major arpeggio once, on the playback thread."""
+    rate = 24_000
+    samples = [0.0] * int(1.25 * rate)
+    for start, frequency, gain in ((0, 523.25, 1.0), (0.16, 659.25, 0.9), (0.36, 783.99, 0.8)):
+        offset = round(start * rate)
+        for i in range(len(samples) - offset):
+            t = i / rate
+            # A brief upward pitch glide gives each note a water-drop attack.
+            phase = math.tau * frequency * (t - 0.004 * (1 - math.exp(-t / 0.016)))
+            envelope = (1 - math.exp(-t / 0.004)) * math.exp(-t / 0.13)
+            tone = math.sin(phase) + 0.22 * math.exp(-t / 0.06) * math.sin(2.01 * phase)
+            samples[offset + i] += gain * envelope * tone
+
+    # Leave headroom for the overlapping notes and fade the last 10 ms to silence.
+    for i in range(rate // 100):
+        samples[-1 - i] *= i / (rate // 100)
+    pcm = array("h", (round(sample * 18_000) for sample in samples))
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        wav.writeframes(pcm.tobytes())
+    return buffer.getvalue()
+
+
 def play_chime() -> None:
     try:
-        for freq, ms in ((784, 130), (988, 130), (1319, 240)):
-            winsound.Beep(freq, ms)
+        winsound.PlaySound(_water_chime(), winsound.SND_MEMORY)
     except Exception:
         try:
             winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
